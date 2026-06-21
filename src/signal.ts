@@ -66,42 +66,46 @@ function validateSignal(signal: unknown, index: number): ValidationError[] {
     }
   }
 
-  if (errors.some(e => e.field === 'id')) return errors;
-  if (typeof s.id !== 'string' || s.id.trim() === '') {
-    errors.push({ type: 'field', index, field: 'id', message: 'id 必须是非空字符串' });
+  if ('id' in s) {
+    if (typeof s.id !== 'string' || s.id.trim() === '') {
+      errors.push({ type: 'field', index, field: 'id', message: 'id 必须是非空字符串' });
+    }
   }
 
-  if (errors.some(e => e.field === 'name')) return errors;
-  if (typeof s.name !== 'string' || s.name.trim() === '') {
-    errors.push({ type: 'field', index, field: 'name', message: 'name 必须是非空字符串' });
+  if ('name' in s) {
+    if (typeof s.name !== 'string' || s.name.trim() === '') {
+      errors.push({ type: 'field', index, field: 'name', message: 'name 必须是非空字符串' });
+    }
   }
 
-  if (errors.some(e => e.field === 'description')) return errors;
-  if (typeof s.description !== 'string') {
-    errors.push({ type: 'field', index, field: 'description', message: 'description 必须是字符串' });
+  if ('description' in s) {
+    if (typeof s.description !== 'string') {
+      errors.push({ type: 'field', index, field: 'description', message: 'description 必须是字符串' });
+    }
   }
 
-  if (errors.some(e => e.field === 'weatherAffected')) return errors;
-  if (typeof s.weatherAffected !== 'boolean') {
-    errors.push({ type: 'field', index, field: 'weatherAffected', message: 'weatherAffected 必须是布尔值' });
+  if ('weatherAffected' in s) {
+    if (typeof s.weatherAffected !== 'boolean') {
+      errors.push({ type: 'field', index, field: 'weatherAffected', message: 'weatherAffected 必须是布尔值' });
+    }
   }
 
-  if (!errors.some(e => e.field === 'vhfRange')) {
+  if ('vhfRange' in s) {
     const err = isValidRangeTuple(s.vhfRange, VHF_MIN, VHF_MAX, 'vhfRange', index);
     if (err) errors.push(err);
   }
 
-  if (!errors.some(e => e.field === 'uhfRange')) {
+  if ('uhfRange' in s) {
     const err = isValidRangeTuple(s.uhfRange, UHF_MIN, UHF_MAX, 'uhfRange', index);
     if (err) errors.push(err);
   }
 
-  if (!errors.some(e => e.field === 'antennaAngle')) {
+  if ('antennaAngle' in s) {
     const err = isValidRangeTuple(s.antennaAngle, ANTENNA_MIN, ANTENNA_MAX, 'antennaAngle', index);
     if (err) errors.push(err);
   }
 
-  if (!errors.some(e => e.field === 'intensity')) {
+  if ('intensity' in s) {
     if (typeof s.intensity !== 'number' || Number.isNaN(s.intensity)) {
       errors.push({ type: 'intensity', index, field: 'intensity', message: 'intensity 必须是有效数字' });
     } else if (s.intensity < INTENSITY_MIN || s.intensity > INTENSITY_MAX) {
@@ -109,17 +113,18 @@ function validateSignal(signal: unknown, index: number): ValidationError[] {
     }
   }
 
-  if (!errors.some(e => e.field === 'fragmentPath')) {
+  if ('fragmentPath' in s) {
     if (typeof s.fragmentPath !== 'string') {
       errors.push({ type: 'fragment', index, field: 'fragmentPath', message: 'fragmentPath 必须是字符串' });
-    } else if (!s.fragmentPath.startsWith('#')) {
-      errors.push({ type: 'fragment', index, field: 'fragmentPath', message: `fragmentPath 必须以 '#' 开头` });
     } else {
-      const binaryPart = s.fragmentPath.substring(1);
+      if (!s.fragmentPath.startsWith('#')) {
+        errors.push({ type: 'fragment', index, field: 'fragmentPath', message: `fragmentPath 必须以 '#' 开头` });
+      }
+      const binaryPart = s.fragmentPath.startsWith('#') ? s.fragmentPath.substring(1) : s.fragmentPath;
       if (binaryPart.length === 0) {
-        errors.push({ type: 'fragment', index, field: 'fragmentPath', message: 'fragmentPath 在 # 后必须包含二进制数据' });
+        errors.push({ type: 'fragment', index, field: 'fragmentPath', message: 'fragmentPath 缺少二进制数据部分' });
       } else if (!/^[01]+$/.test(binaryPart)) {
-        errors.push({ type: 'fragment', index, field: 'fragmentPath', message: `fragmentPath 在 # 后只能包含 0 和 1，实际包含无效字符` });
+        errors.push({ type: 'fragment', index, field: 'fragmentPath', message: `fragmentPath 二进制部分只能包含 0 和 1，实际包含无效字符` });
       }
     }
   }
@@ -129,6 +134,7 @@ function validateSignal(signal: unknown, index: number): ValidationError[] {
 
 export function validateSignalsData(data: unknown): ValidationResult {
   const errors: ValidationError[] = [];
+  let signalsCount = 0;
 
   if (typeof data !== 'object' || data === null || Array.isArray(data)) {
     return { valid: false, errors: [{ type: 'structure', message: '根节点必须是包含 signals 和 weatherConfig 的对象' }], signalsCount: 0 };
@@ -143,75 +149,74 @@ export function validateSignalsData(data: unknown): ValidationResult {
     errors.push({ type: 'structure', message: '缺少必需的顶层字段: weatherConfig' });
   }
 
-  if (errors.length > 0) {
-    return { valid: false, errors, signalsCount: 0 };
-  }
-
-  if (!Array.isArray(obj.signals)) {
-    errors.push({ type: 'structure', message: 'signals 必须是数组' });
-    return { valid: false, errors, signalsCount: 0 };
-  }
-
-  const signals = obj.signals as unknown[];
-  if (signals.length === 0) {
-    errors.push({ type: 'structure', message: 'signals 数组不能为空' });
-    return { valid: false, errors, signalsCount: 0 };
-  }
-
-  const seenIds = new Set<string>();
-  for (let i = 0; i < signals.length; i++) {
-    const signalErrors = validateSignal(signals[i], i);
-    errors.push(...signalErrors);
-
-    const sig = signals[i] as Record<string, unknown>;
-    if (sig && typeof sig.id === 'string') {
-      if (seenIds.has(sig.id)) {
-        errors.push({ type: 'field', index: i, field: 'id', message: `id '${sig.id}' 重复出现` });
+  if ('signals' in obj) {
+    if (!Array.isArray(obj.signals)) {
+      errors.push({ type: 'structure', message: 'signals 必须是数组' });
+    } else {
+      const signals = obj.signals as unknown[];
+      signalsCount = signals.length;
+      if (signals.length === 0) {
+        errors.push({ type: 'structure', message: 'signals 数组不能为空' });
       } else {
-        seenIds.add(sig.id);
+        const seenIds = new Set<string>();
+        for (let i = 0; i < signals.length; i++) {
+          const signalErrors = validateSignal(signals[i], i);
+          errors.push(...signalErrors);
+
+          const sig = signals[i] as Record<string, unknown>;
+          if (sig && typeof sig.id === 'string') {
+            if (seenIds.has(sig.id)) {
+              errors.push({ type: 'field', index: i, field: 'id', message: `id '${sig.id}' 重复出现` });
+            } else {
+              seenIds.add(sig.id);
+            }
+          }
+        }
       }
     }
   }
 
-  if (typeof obj.weatherConfig !== 'object' || obj.weatherConfig === null || Array.isArray(obj.weatherConfig)) {
-    errors.push({ type: 'structure', message: 'weatherConfig 必须是对象' });
-  } else {
-    const wc = obj.weatherConfig as Record<string, unknown>;
-    if (!('baseOffset' in wc)) {
-      errors.push({ type: 'structure', message: 'weatherConfig 缺少字段: baseOffset' });
-    }
-    if (!('intervalMs' in wc)) {
-      errors.push({ type: 'structure', message: 'weatherConfig 缺少字段: intervalMs' });
-    }
-    if (!('stormIntensity' in wc)) {
-      errors.push({ type: 'structure', message: 'weatherConfig 缺少字段: stormIntensity' });
-    }
-    if ('intervalMs' in wc && (typeof wc.intervalMs !== 'number' || wc.intervalMs <= 0 || Number.isNaN(wc.intervalMs))) {
-      errors.push({ type: 'structure', message: 'weatherConfig.intervalMs 必须是正数' });
-    }
-    if ('stormIntensity' in wc && (typeof wc.stormIntensity !== 'number' || wc.stormIntensity < 0 || wc.stormIntensity > 1 || Number.isNaN(wc.stormIntensity))) {
-      errors.push({ type: 'structure', message: 'weatherConfig.stormIntensity 必须在 [0, 1] 范围内' });
-    }
+  if ('weatherConfig' in obj) {
+    if (typeof obj.weatherConfig !== 'object' || obj.weatherConfig === null || Array.isArray(obj.weatherConfig)) {
+      errors.push({ type: 'structure', message: 'weatherConfig 必须是对象' });
+    } else {
+      const wc = obj.weatherConfig as Record<string, unknown>;
+      if (!('baseOffset' in wc)) {
+        errors.push({ type: 'structure', message: 'weatherConfig 缺少字段: baseOffset' });
+      }
+      if (!('intervalMs' in wc)) {
+        errors.push({ type: 'structure', message: 'weatherConfig 缺少字段: intervalMs' });
+      }
+      if (!('stormIntensity' in wc)) {
+        errors.push({ type: 'structure', message: 'weatherConfig 缺少字段: stormIntensity' });
+      }
+      if ('intervalMs' in wc && (typeof wc.intervalMs !== 'number' || wc.intervalMs <= 0 || Number.isNaN(wc.intervalMs))) {
+        errors.push({ type: 'structure', message: 'weatherConfig.intervalMs 必须是正数' });
+      }
+      if ('stormIntensity' in wc && (typeof wc.stormIntensity !== 'number' || wc.stormIntensity < 0 || wc.stormIntensity > 1 || Number.isNaN(wc.stormIntensity))) {
+        errors.push({ type: 'structure', message: 'weatherConfig.stormIntensity 必须在 [0, 1] 范围内' });
+      }
 
-    if ('baseOffset' in wc) {
-      if (typeof wc.baseOffset !== 'object' || wc.baseOffset === null || Array.isArray(wc.baseOffset)) {
-        errors.push({ type: 'structure', message: 'weatherConfig.baseOffset 必须是对象' });
-      } else {
-        const bo = wc.baseOffset as Record<string, unknown>;
-        const shiftFields = ['vhfShift', 'uhfShift', 'antennaShift'];
-        for (const f of shiftFields) {
-          if (!(f in bo)) {
-            errors.push({ type: 'structure', message: `weatherConfig.baseOffset 缺少字段: ${f}` });
-          } else {
-            const err = isValidRangeTuple(
-              bo[f],
-              -Infinity,
-              Infinity,
-              `weatherConfig.baseOffset.${f}`,
-              undefined,
-              true
-            );
-            if (err) errors.push(err);
+      if ('baseOffset' in wc) {
+        if (typeof wc.baseOffset !== 'object' || wc.baseOffset === null || Array.isArray(wc.baseOffset)) {
+          errors.push({ type: 'structure', message: 'weatherConfig.baseOffset 必须是对象' });
+        } else {
+          const bo = wc.baseOffset as Record<string, unknown>;
+          const shiftFields = ['vhfShift', 'uhfShift', 'antennaShift'];
+          for (const f of shiftFields) {
+            if (!(f in bo)) {
+              errors.push({ type: 'structure', message: `weatherConfig.baseOffset 缺少字段: ${f}` });
+            } else {
+              const err = isValidRangeTuple(
+                bo[f],
+                -Infinity,
+                Infinity,
+                `weatherConfig.baseOffset.${f}`,
+                undefined,
+                true
+              );
+              if (err) errors.push(err);
+            }
           }
         }
       }
@@ -221,7 +226,7 @@ export function validateSignalsData(data: unknown): ValidationResult {
   return {
     valid: errors.length === 0,
     errors,
-    signalsCount: signals.length
+    signalsCount
   };
 }
 

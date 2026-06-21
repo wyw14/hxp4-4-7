@@ -455,8 +455,18 @@ html, body {
   font-weight: bold;
   font-size: 12px;
   letter-spacing: 1px;
-  margin-bottom: 6px;
+  margin-bottom: 8px;
   text-transform: uppercase;
+}
+
+.error-type-label {
+  color: #ff8866;
+  font-size: 12px;
+  font-weight: bold;
+  margin-top: 6px;
+  margin-bottom: 4px;
+  padding-left: 4px;
+  border-left: 2px solid #ff8844;
 }
 
 .error-group ul {

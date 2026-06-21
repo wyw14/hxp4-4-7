@@ -239,21 +239,60 @@ class Game {
       reportHeader.textContent = `✗ 验证失败 - ${fileName}`;
       reportHeader.className = 'report-header error';
 
-      const errorGroups: Record<string, string[]> = {};
+      type TypeLabels = Record<'field' | 'range' | 'intensity' | 'fragment' | 'structure', string>;
+      const typeLabels: TypeLabels = {
+        field: '📋 字段错误',
+        range: '📐 范围错误',
+        intensity: '📊 强度错误',
+        fragment: '🔢 片段格式错误',
+        structure: '🏗️ 结构错误'
+      };
+
+      interface SignalErrors {
+        field: string[];
+        range: string[];
+        intensity: string[];
+        fragment: string[];
+        structure: string[];
+      }
+
+      const grouped: Record<string, SignalErrors> = {};
       for (const err of result.errors) {
-        const key = err.index !== undefined ? `第 ${err.index + 1} 条信号` : '整体结构';
-        if (!errorGroups[key]) errorGroups[key] = [];
-        errorGroups[key].push(err.message);
+        let groupKey: string;
+        if (err.index !== undefined) {
+          groupKey = `第 ${err.index + 1} 条信号`;
+        } else if (err.message.startsWith('weatherConfig')) {
+          groupKey = '天气配置 (weatherConfig)';
+        } else {
+          groupKey = '整体结构';
+        }
+
+        if (!grouped[groupKey]) {
+          grouped[groupKey] = {
+            field: [], range: [], intensity: [], fragment: [], structure: []
+          };
+        }
+        const t = err.type as keyof SignalErrors;
+        grouped[groupKey][t].push(err.message);
       }
 
       let html = `<div class="report-summary"><p>共发现 <strong>${result.errors.length}</strong> 处错误，原频道已保留。</p></div>`;
       html += '<div class="report-errors">';
-      for (const [group, msgs] of Object.entries(errorGroups)) {
-        html += `<div class="error-group"><div class="error-group-title">${group}</div><ul>`;
-        for (const msg of msgs) {
-          html += `<li>${msg}</li>`;
+      for (const [groupKey, typeMap] of Object.entries(grouped)) {
+        html += `<div class="error-group"><div class="error-group-title">${groupKey}</div>`;
+        const types: (keyof SignalErrors)[] = ['structure', 'field', 'range', 'intensity', 'fragment'];
+        for (const t of types) {
+          const msgs = typeMap[t];
+          if (msgs.length > 0) {
+            html += `<div class="error-type-label">${typeLabels[t]} (${msgs.length})</div>`;
+            html += '<ul>';
+            for (const msg of msgs) {
+              html += `<li>${msg}</li>`;
+            }
+            html += '</ul>';
+          }
         }
-        html += '</ul></div>';
+        html += '</div>';
       }
       html += '</div>';
       reportBody.innerHTML = html;
