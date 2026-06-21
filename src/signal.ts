@@ -22,7 +22,14 @@ const ANTENNA_MAX = 360;
 const INTENSITY_MIN = 0;
 const INTENSITY_MAX = 1;
 
-function isValidRangeTuple(value: unknown, min: number, max: number, fieldName: string, index: number): ValidationError | null {
+function isValidRangeTuple(
+  value: unknown,
+  min: number,
+  max: number,
+  fieldName: string,
+  index?: number,
+  allowAnyNumber: boolean = false
+): ValidationError | null {
   if (!Array.isArray(value) || value.length !== 2) {
     return { type: 'range', index, field: fieldName, message: `${fieldName} 必须是包含两个数字的数组 [min, max]` };
   }
@@ -33,7 +40,7 @@ function isValidRangeTuple(value: unknown, min: number, max: number, fieldName: 
   if (low > high) {
     return { type: 'range', index, field: fieldName, message: `${fieldName} 起始值 ${low} 不能大于结束值 ${high}` };
   }
-  if (low < min || high > max) {
+  if (!allowAnyNumber && (low < min || high > max)) {
     return { type: 'range', index, field: fieldName, message: `${fieldName} 超出有效范围 [${min}, ${max}]，实际为 [${low}, ${high}]` };
   }
   return null;
@@ -184,6 +191,30 @@ export function validateSignalsData(data: unknown): ValidationResult {
     }
     if ('stormIntensity' in wc && (typeof wc.stormIntensity !== 'number' || wc.stormIntensity < 0 || wc.stormIntensity > 1 || Number.isNaN(wc.stormIntensity))) {
       errors.push({ type: 'structure', message: 'weatherConfig.stormIntensity 必须在 [0, 1] 范围内' });
+    }
+
+    if ('baseOffset' in wc) {
+      if (typeof wc.baseOffset !== 'object' || wc.baseOffset === null || Array.isArray(wc.baseOffset)) {
+        errors.push({ type: 'structure', message: 'weatherConfig.baseOffset 必须是对象' });
+      } else {
+        const bo = wc.baseOffset as Record<string, unknown>;
+        const shiftFields = ['vhfShift', 'uhfShift', 'antennaShift'];
+        for (const f of shiftFields) {
+          if (!(f in bo)) {
+            errors.push({ type: 'structure', message: `weatherConfig.baseOffset 缺少字段: ${f}` });
+          } else {
+            const err = isValidRangeTuple(
+              bo[f],
+              -Infinity,
+              Infinity,
+              `weatherConfig.baseOffset.${f}`,
+              undefined,
+              true
+            );
+            if (err) errors.push(err);
+          }
+        }
+      }
     }
   }
 

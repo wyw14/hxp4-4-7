@@ -171,9 +171,11 @@ class Game {
   }
 
   private async handleImportFile(file: File): Promise<void> {
+    let parsed: unknown;
+    let validation: ValidationResult;
+
     try {
       const text = await file.text();
-      let parsed: unknown;
       try {
         parsed = JSON.parse(text);
       } catch (jsonErr) {
@@ -184,26 +186,41 @@ class Game {
         }, file.name);
         return;
       }
-
-      const validation = validateSignalsData(parsed);
-
-      if (validation.valid) {
-        const newData = parsed as SignalsData;
-        this.signals = newData.signals;
-        this.weatherSystem = new WeatherSystem(newData.weatherConfig);
-        this.foundSignals.clear();
-        this.elements.foundCount.textContent = `Signals found: 0 / ${this.signals.length}`;
-        this.showReportModal(validation, file.name);
-      } else {
-        this.showReportModal(validation, file.name);
-      }
     } catch (err) {
       this.showReportModal({
         valid: false,
         errors: [{ type: 'structure', message: `文件读取失败: ${(err as Error).message}` }],
         signalsCount: 0
       }, file.name);
+      return;
     }
+
+    validation = validateSignalsData(parsed);
+    if (!validation.valid) {
+      this.showReportModal(validation, file.name);
+      return;
+    }
+
+    let tempSignals: Signal[];
+    let tempWeatherSystem: WeatherSystem;
+    try {
+      const newData = parsed as SignalsData;
+      tempSignals = newData.signals;
+      tempWeatherSystem = new WeatherSystem(newData.weatherConfig);
+    } catch (err) {
+      this.showReportModal({
+        valid: false,
+        errors: [{ type: 'structure', message: `构造天气系统失败: ${(err as Error).message}` }],
+        signalsCount: validation.signalsCount
+      }, file.name);
+      return;
+    }
+
+    this.signals = tempSignals;
+    this.weatherSystem = tempWeatherSystem;
+    this.foundSignals = new Set<string>();
+    this.elements.foundCount.textContent = `Signals found: 0 / ${this.signals.length}`;
+    this.showReportModal(validation, file.name);
   }
 
   private showReportModal(result: ValidationResult, fileName: string): void {
