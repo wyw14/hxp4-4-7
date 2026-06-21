@@ -6,7 +6,9 @@ import {
   getSignalColor,
   WeatherSystem,
   lerp,
-  type SignalMatch
+  validateSignalsData,
+  type SignalMatch,
+  type ValidationResult
 } from './signal';
 import type { Signal, SignalsData, TunerState, WeatherOffset } from './types';
 
@@ -40,6 +42,12 @@ class Game {
     binaryStream: HTMLElement;
     foundCount: HTMLElement;
     audioToggle: HTMLButtonElement;
+    importButton: HTMLButtonElement;
+    importFileInput: HTMLInputElement;
+    reportModal: HTMLElement;
+    reportHeader: HTMLElement;
+    reportBody: HTMLElement;
+    reportCloseBtn: HTMLButtonElement;
   };
 
   constructor() {
@@ -61,7 +69,13 @@ class Game {
       signalDescription: get('signalOverlay').querySelector('.signal-description') as HTMLElement,
       binaryStream: get('signalOverlay').querySelector('.binary-stream') as HTMLElement,
       foundCount: get('foundCount'),
-      audioToggle: get('audioToggle') as HTMLButtonElement
+      audioToggle: get('audioToggle') as HTMLButtonElement,
+      importButton: get('importButton') as HTMLButtonElement,
+      importFileInput: get('importFileInput') as HTMLInputElement,
+      reportModal: get('reportModal'),
+      reportHeader: get('reportHeader'),
+      reportBody: get('reportBody'),
+      reportCloseBtn: get('reportCloseBtn') as HTMLButtonElement
     };
   }
 
@@ -119,6 +133,28 @@ class Game {
       this.elements.audioToggle.classList.toggle('active', enabled);
     });
 
+    this.elements.importButton.addEventListener('click', () => {
+      this.elements.importFileInput.click();
+    });
+
+    this.elements.importFileInput.addEventListener('change', (e) => {
+      const input = e.target as HTMLInputElement;
+      if (input.files && input.files.length > 0) {
+        this.handleImportFile(input.files[0]);
+      }
+      input.value = '';
+    });
+
+    this.elements.reportCloseBtn.addEventListener('click', () => {
+      this.hideReportModal();
+    });
+
+    this.elements.reportModal.addEventListener('click', (e) => {
+      if (e.target === this.elements.reportModal) {
+        this.hideReportModal();
+      }
+    });
+
     window.addEventListener('resize', () => {
       this.renderer?.resize();
     });
@@ -132,6 +168,85 @@ class Game {
     const response = await fetch('/signals.json');
     if (!response.ok) throw new Error('Failed to load signals');
     return response.json();
+  }
+
+  private async handleImportFile(file: File): Promise<void> {
+    try {
+      const text = await file.text();
+      let parsed: unknown;
+      try {
+        parsed = JSON.parse(text);
+      } catch (jsonErr) {
+        this.showReportModal({
+          valid: false,
+          errors: [{ type: 'structure', message: `JSON 解析失败: ${(jsonErr as Error).message}` }],
+          signalsCount: 0
+        }, file.name);
+        return;
+      }
+
+      const validation = validateSignalsData(parsed);
+
+      if (validation.valid) {
+        const newData = parsed as SignalsData;
+        this.signals = newData.signals;
+        this.weatherSystem = new WeatherSystem(newData.weatherConfig);
+        this.foundSignals.clear();
+        this.elements.foundCount.textContent = `Signals found: 0 / ${this.signals.length}`;
+        this.showReportModal(validation, file.name);
+      } else {
+        this.showReportModal(validation, file.name);
+      }
+    } catch (err) {
+      this.showReportModal({
+        valid: false,
+        errors: [{ type: 'structure', message: `文件读取失败: ${(err as Error).message}` }],
+        signalsCount: 0
+      }, file.name);
+    }
+  }
+
+  private showReportModal(result: ValidationResult, fileName: string): void {
+    const { reportHeader, reportBody, reportModal } = this.elements;
+
+    if (result.valid) {
+      reportHeader.textContent = `✓ 导入成功 - ${fileName}`;
+      reportHeader.className = 'report-header success';
+      reportBody.innerHTML = `
+        <div class="report-summary">
+          <p>共检查 <strong>${result.signalsCount}</strong> 条信号，全部通过验证。</p>
+          <p>当前频道已更新。</p>
+        </div>
+      `;
+    } else {
+      reportHeader.textContent = `✗ 验证失败 - ${fileName}`;
+      reportHeader.className = 'report-header error';
+
+      const errorGroups: Record<string, string[]> = {};
+      for (const err of result.errors) {
+        const key = err.index !== undefined ? `第 ${err.index + 1} 条信号` : '整体结构';
+        if (!errorGroups[key]) errorGroups[key] = [];
+        errorGroups[key].push(err.message);
+      }
+
+      let html = `<div class="report-summary"><p>共发现 <strong>${result.errors.length}</strong> 处错误，原频道已保留。</p></div>`;
+      html += '<div class="report-errors">';
+      for (const [group, msgs] of Object.entries(errorGroups)) {
+        html += `<div class="error-group"><div class="error-group-title">${group}</div><ul>`;
+        for (const msg of msgs) {
+          html += `<li>${msg}</li>`;
+        }
+        html += '</ul></div>';
+      }
+      html += '</div>';
+      reportBody.innerHTML = html;
+    }
+
+    reportModal.classList.remove('hidden');
+  }
+
+  private hideReportModal(): void {
+    this.elements.reportModal.classList.add('hidden');
   }
 
   private updateSignalMatch(): void {

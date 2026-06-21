@@ -70,9 +70,28 @@
           <div>Drag knobs to tune • Scroll to fine-tune</div>
           <div id="foundCount">Signals found: 0 / 4</div>
         </div>
+
+        <div class="import-section">
+          <input type="file" id="importFileInput" accept=".json,application/json" hidden />
+          <button class="import-button" id="importButton">
+            <span class="import-icon">⬆</span>
+            <span class="import-label">IMPORT JSON</span>
+          </button>
+        </div>
       </div>
     </div>
   </div>
+
+  <div id="reportModal" class="report-modal hidden">
+    <div class="report-modal-content">
+      <div class="report-header" id="reportHeader"></div>
+      <div class="report-body" id="reportBody"></div>
+      <div class="report-footer">
+        <button class="report-close-btn" id="reportCloseBtn">CLOSE</button>
+      </div>
+    </div>
+  </div>
+
   <script type="module" src="/src/main.ts"></script>
 </body>
 </html>
